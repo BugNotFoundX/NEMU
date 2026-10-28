@@ -77,6 +77,10 @@ MAP(CSRS, CSRS_DEF)
 static bool csr_exist[4096] = {};
 void init_csr() {
   MAP(CSRS, CSRS_EXIST)
+#ifdef CONFIG_MICRO_PLATFORM
+  // Windrise exposes TIME to lower privilege levels after reset.
+  mcounteren->val = scounteren->val = 2;
+#endif
   #ifdef CONFIG_RVH
   cpu.v = 0;
   #endif
@@ -2586,7 +2590,11 @@ static void csr_write(uint32_t csrid, word_t src) {
     case CSR_MISA: break;
 #endif // CONFIG_MISA_UNCHANGEABLE
 
-    case CSR_MEDELEG: medeleg->val = mask_bitset(medeleg->val, MEDELEG_MASK, src); break;
+    case CSR_MEDELEG:
+      // Windrise with C has no instruction-address-misaligned exception; bit 0 is WARL zero.
+      medeleg->val = mask_bitset(medeleg->val,
+        MEDELEG_MASK & MUXDEF(CONFIG_MICRO_PLATFORM, ~(1ULL << EX_IAM), ~0ULL), src);
+      break;
     case CSR_MIDELEG: mideleg->val = mask_bitset(mideleg->val, MIDELEG_WMASK, src); break;
     case CSR_MIE: mie->val = mask_bitset(mie->val, MIE_MASK_BASE | MIE_MASK_H | LCOFI, src); break;
     case CSR_MTVEC: set_tvec(dest, src); break;
