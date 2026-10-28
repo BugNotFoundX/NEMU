@@ -15,6 +15,7 @@
 
 #include <utils.h>
 #include <device/map.h>
+#include <cpu/cpu.h>
 
 #define CH_OFFSET 0
 #define UARTLITE_RX_FIFO  0x0
@@ -27,6 +28,24 @@
 #define UARTLITE_RX_VALID 0x01
 
 static uint8_t *serial_base = NULL;
+const char *uart_stop_line = NULL;
+static size_t uart_stop_pos;
+
+static void check_uart_stop(char ch) {
+  if (!uart_stop_line || !uart_stop_line[0]) return;
+  size_t length = strlen(uart_stop_line);
+  if (ch == '\n') {
+    if (uart_stop_pos == length) {
+      Log("UART stop line reached: %s", uart_stop_line);
+      nemu_state.state = NEMU_QUIT;
+      longjmp_context(NEMU_EXEC_END);
+    }
+    uart_stop_pos = 0;
+  } else if (ch != '\r' && uart_stop_pos <= length) {
+    uart_stop_pos = uart_stop_pos < length && ch == uart_stop_line[uart_stop_pos]
+      ? uart_stop_pos + 1 : length + 1;
+  }
+}
 
 #ifdef CONFIG_UARTLITE_INPUT_FIFO
 #include <fcntl.h>
@@ -126,6 +145,7 @@ static void serial_io_handler(uint32_t offset, int len, bool is_write) {
     case UARTLITE_TX_FIFO:
       if (is_write) {
           putc(serial_base[UARTLITE_TX_FIFO], stderr);
+          check_uart_stop(serial_base[UARTLITE_TX_FIFO]);
       }
       else panic("Cannot read UARTLITE_TX_FIFO");
       break;
